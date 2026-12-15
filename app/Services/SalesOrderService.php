@@ -1,0 +1,167 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\DocumentSequence;
+use App\Models\SalesOrder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class SalesOrderService
+{
+    public function __construct(private InventoryService $inventory) {}
+
+    /**
+     * Create or update a draft sales order.
+     *
+     * @param  array{branch_id: int, customer_id?: ?int, order_date: string, customer_reference?: ?string, notes?: ?string, items: list<array{product_id: int, quantity: float, unit_price: float, discount?: ?float, tax_rate?: ?float}>}  $data
+     */
+    public function save(?SalesOrder $order, array $data, int $companyId): SalesOrder
+    {
+        if ($order !== null && $order->status !== 'draft') {
+            throw ValidationException::withMessages(['status' => 'Only draft sales orders can be edited.']);
+        }
+
+        return DB::transaction(function () use ($order, $data, $companyId): SalesOrder {
+            $order ??= new SalesOrder([
+                'company_id' => $companyId,
+                'number' => DocumentSequence::next($companyId, 'SO'),
+                'status' => 'draft',
+                'created_by' => auth()->id(),
+            ]);
+
+            $lines = [];
+            $subtotal = 0.0;
+            $discountTotal = 0.0;
+            $taxTotal = 0.0;
+
+            foreach ($data['items'] as $item) {
+                $gross = round($item['quantity'] * $item['unit_price'], 2);
+                $discount = min((float) ($item['discount'] ?? 0), $gross);
+                $lineTotal = round($gross - $discount, 2);
+                $taxRate = (float) ($item['tax_rate'] ?? 0);
+
+                $subtotal += $gross;
+                $discountTotal += $discount;
+                $taxTotal += $lineTotal * $taxRate / 100;
+
+                $lines[] = [
+                    'product_id' => $item['product_id'],
+                    'quantity' => $item['quantity'],
+                    'unit_price' => $item['unit_price'],
+                    'discount' => $discount,
+                    'tax_rate' => $taxRate,
+                    'line_total' => $lineTotal,
+                ];
+            }
+
+            $order->fill([
+                'branch_id' => $data['branch_id'],
+                'customer_id' => $data['customer_id'] ?? null,
+                'order_date' => $data['order_date'],
+                'customer_reference' => $data['customer_reference'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'subtotal' => round($subtotal, 2),
+                'discount_total' => round($discountTotal, 2),
+                'tax_total' => round($taxTotal, 2),
+                'total' => round($subtotal - $discountTotal + $taxTotal, 2),
+            ])->save();
+
+            $order->items()->delete();
+            $order->items()->createMany($lines);
+
+            return $order->refresh();
+        });
+    }
+
+    public function confirm(SalesOrder $order): SalesOrder
+    {
+        $this->assertStatus($order, ['draft'], 'Only draft orders can be confirmed.');
+        $this->assertAvailability($order);
+
+        $order->update(['status' => 'confirmed', 'confirmed_at' => now()]);
+
+        return $order;
+    }
+
+    /**
+     * Ship the order: deduct stock at the branch and capture cost of goods sold.
+     */
+    public function fulfil(SalesOrder $order, ?string $note = null): SalesOrder
+    {
+        $this->assertStatus($order, ['draft', 'confirmed'], 'This order cannot be fulfilled.');
+
+        return DB::transaction(function () use ($order, $note): SalesOrder {
+            $order->load('items.product');
+            $costTotal = 0.0;
+
+            foreach ($order->items as $item) {
+                $movement = $this->inventory->post(
+                    $order->branch_id,
+                    $item->product,
+                    'sale',
+                    -$item->quantity,
+                    null,
+                    $order,
+                    $order->number,
+                    $note,
+                );
+
+                $item->update(['unit_cost' => $movement->unit_cost]);
+                $costTotal += $movement->unit_cost * $item->quantity;
+            }
+
+            $order->update([
+                'status' => 'fulfilled',
+                'confirmed_at' => $order->confirmed_at ?? now(),
+                'fulfilled_at' => now(),
+                'cost_total' => round($costTotal, 2),
+            ]);
+
+            return $order->refresh();
+        });
+    }
+
+    public function cancel(SalesOrder $order): SalesOrder
+    {
+        $this->assertStatus($order, ['draft', 'confirmed'], 'Fulfilled orders cannot be cancelled.');
+
+        $order->update(['status' => 'cancelled']);
+
+        return $order;
+    }
+
+    private function assertAvailability(SalesOrder $order): void
+    {
+        $order->load('items.product');
+        $required = [];
+
+        foreach ($order->items as $item) {
+            $required[$item->product_id] = ($required[$item->product_id] ?? 0) + $item->quantity;
+        }
+
+        foreach ($order->items->unique('product_id') as $item) {
+            if ($item->product->allow_negative_stock) {
+                continue;
+            }
+
+            $available = $this->inventory->availableQuantity($order->branch_id, $item->product_id);
+
+            if ($available < $required[$item->product_id]) {
+                throw ValidationException::withMessages([
+                    'items' => "Insufficient stock for {$item->product->name}: {$available} available, {$required[$item->product_id]} required.",
+                ]);
+            }
+        }
+    }
+
+    /**
+     * @param  list<string>  $allowed
+     */
+    private function assertStatus(SalesOrder $order, array $allowed, string $message): void
+    {
+        if (! in_array($order->status, $allowed, true)) {
+            throw ValidationException::withMessages(['status' => $message]);
+        }
+    }
+}

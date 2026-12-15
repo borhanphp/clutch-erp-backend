@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\BranchStock;
+use App\Models\Product;
+use App\Models\StockMovement;
+use App\Support\ProductStockQuery;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class ProductController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $query = ProductStockQuery::make($this->companyId(), $this->context()->branchIds)
+            ->with(['category:id,name,color', 'unit:id,name,short_name']);
+
+        ProductStockQuery::applyFilters($query, $request);
+        $query->when($request->has('auto_reorder'), fn ($q) => $q->where('products.auto_reorder', $request->boolean('auto_reorder')));
+        $sort = ProductStockQuery::sort($request);
+
+        return response()->json(
+            $query->orderByRaw("{$sort['column']} {$sort['direction']}")->paginate($this->perPage($request, 20))
+        );
+    }
+
+    /**
+     * Lightweight product list for pickers in document forms.
+     */
+    public function lookup(Request $request): JsonResponse
+    {
+        $branchIds = $request->filled('branch_id')
+            ? [$this->context()->writableBranchId($request->integer('branch_id'))]
+            : $this->context()->branchIds;
+
+        $query = ProductStockQuery::make($this->companyId(), $branchIds)
+            ->where('products.is_active', true)
+            ->with('unit:id,short_name');
+
+        ProductStockQuery::applyFilters($query, $request);
+
+        return response()->json($query->orderBy('products.name')->limit(25)->get([
+            'products.id', 'products.sku', 'products.name', 'products.cost_price', 'products.sell_price',
+            'products.tax_rate', 'products.unit_id', 'products.allow_negative_stock',
+        ]));
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $this->requireInventoryManager();
+
+        $product = Product::query()->create([...$this->validated($request), 'company_id' => $this->companyId()]);
+
+        return response()->json($product->load(['category:id,name,color', 'unit:id,name,short_name']), 201);
+    }
+
+    public function show(Product $product): JsonResponse
+    {
+        $this->ensureOwned($product);
+
+        $stocks = BranchStock::query()
+            ->where('product_id', $product->id)
+            ->whereIn('branch_id', $this->context()->accessibleBranchIds)
+            ->with('branch:id,name,code,type')
+            ->get();
+
+        $movements = StockMovement::query()
+            ->where('product_id', $product->id)
+            ->whereIn('branch_id', $this->context()->branchIds)
+            ->with(['branch:id,name', 'user:id,name'])
+            ->latest('created_at')
+            ->latest('id')
+            ->limit(15)
+            ->get();
+
+        $since = now()->subDays(90)->startOfDay();
+        $trend = StockMovement::query()
+            ->where('product_id', $product->id)
+            ->whereIn('branch_id', $this->context()->branchIds)
+            ->where('created_at', '>=', $since)
+            ->selectRaw('DATE(created_at) as day')
+            ->selectRaw('SUM(CASE WHEN quantity > 0 THEN quantity ELSE 0 END) as qty_in')
+            ->selectRaw('SUM(CASE WHEN quantity < 0 THEN -quantity ELSE 0 END) as qty_out')
+            ->groupByRaw('DATE(created_at)')
+            ->orderBy('day')
+            ->get();
+
+        return response()->json([
+            'product' => $product->load(['category:id,name,color', 'unit:id,name,short_name', 'preferredSupplier:id,name,lead_time_days']),
+            'stocks' => $stocks,
+            'movements' => $movements,
+            'trend' => $trend,
+        ]);
+    }
+
+    public function update(Request $request, Product $product): JsonResponse
+    {
+        $this->requireInventoryManager();
+        $this->ensureOwned($product);
+
+        $product->update($this->validated($request, $product));
+
+        return response()->json($product->load(['category:id,name,color', 'unit:id,name,short_name']));
+    }
+
+    public function destroy(Product $product): JsonResponse
+    {
+        $this->requireInventoryManager();
+        $this->ensureOwned($product);
+
+        if ($product->movements()->exists()) {
+            $product->update(['is_active' => false]);
+
+            return response()->json(['message' => 'Product has stock history, so it was deactivated instead of deleted.', 'deactivated' => true]);
+        }
+
+        $product->delete();
+
+        return response()->json(['message' => 'Product deleted.', 'deactivated' => false]);
+    }
+
+    private function ensureOwned(Product $product): void
+    {
+        abort_unless($product->company_id === $this->companyId(), 404);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validated(Request $request, ?Product $product = null): array
+    {
+        $companyId = $this->companyId();
+
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'sku' => ['required', 'string', 'max:64', Rule::unique('products')->where('company_id', $companyId)->ignore($product?->id)],
+            'barcode' => ['nullable', 'string', 'max:64'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')->where('company_id', $companyId)],
+            'unit_id' => ['nullable', 'integer', Rule::exists('units', 'id')->where('company_id', $companyId)],
+            'cost_price' => ['required', 'numeric', 'min:0'],
+            'sell_price' => ['required', 'numeric', 'min:0'],
+            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'reorder_level' => ['nullable', 'numeric', 'min:0'],
+            'reorder_quantity' => ['nullable', 'numeric', 'min:0'],
+            'preferred_supplier_id' => ['nullable', 'integer', Rule::exists('suppliers', 'id')->where('company_id', $companyId)],
+            'lead_time_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'auto_reorder' => ['boolean'],
+            'allow_negative_stock' => ['boolean'],
+            'is_active' => ['boolean'],
+        ]);
+    }
+}
