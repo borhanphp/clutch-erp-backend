@@ -37,6 +37,14 @@ class MediaStorage
         return $path;
     }
 
+    /**
+     * Public address of a stored image, or null when there is none.
+     */
+    public static function url(?string $path): ?string
+    {
+        return $path ? Storage::disk(self::disk())->url($path) : null;
+    }
+
     public static function delete(?string $path): void
     {
         if ($path) {

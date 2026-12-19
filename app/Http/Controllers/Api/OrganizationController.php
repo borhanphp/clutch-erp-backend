@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Organization;
 use App\Models\User;
+use App\Support\MediaStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -42,6 +43,34 @@ class OrganizationController extends Controller
 
         $organization = Organization::current();
         $organization->update([...$data, 'currency' => strtoupper($data['currency'])]);
+
+        return response()->json($organization);
+    }
+
+    /**
+     * Upload or replace the logo shown at the top of the sidebar.
+     */
+    public function uploadLogo(Request $request): JsonResponse
+    {
+        $this->requireSuperAdmin();
+
+        $request->validate(['logo' => MediaStorage::imageRules()]);
+
+        $organization = Organization::current();
+        $organization->forceFill([
+            'logo_path' => MediaStorage::replace($request->file('logo'), 'organization', $organization->logo_path),
+        ])->save();
+
+        return response()->json($organization);
+    }
+
+    public function removeLogo(): JsonResponse
+    {
+        $this->requireSuperAdmin();
+
+        $organization = Organization::current();
+        MediaStorage::delete($organization->logo_path);
+        $organization->forceFill(['logo_path' => null])->save();
 
         return response()->json($organization);
     }

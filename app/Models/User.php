@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password', 'role', 'phone', 'job_title', 'is_active', 'last_login_at'])]
@@ -56,11 +55,7 @@ class User extends Authenticatable
      */
     protected function avatarUrl(): Attribute
     {
-        return Attribute::get(function (): ?string {
-            $path = $this->attributes['avatar_path'] ?? null;
-
-            return $path ? Storage::disk(config('filesystems.media_disk'))->url($path) : null;
-        });
+        return Attribute::get(fn (): ?string => MediaStorage::url($this->attributes['avatar_path'] ?? null));
     }
 
     public function companies(): BelongsToMany

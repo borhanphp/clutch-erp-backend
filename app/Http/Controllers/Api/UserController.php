@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\User;
+use App\Support\MediaStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -81,6 +82,34 @@ class UserController extends Controller
             $user->update($attributes);
             $this->syncAccess($user, $data);
         });
+
+        return response()->json($user->load(['companies:id,name,code,color,logo_path', 'branches:id,name,code,company_id']));
+    }
+
+    /**
+     * Set another user's profile picture; anyone may change their own from their profile.
+     */
+    public function uploadAvatar(Request $request, User $user): JsonResponse
+    {
+        $this->requireCompanyManager();
+        $this->ensureVisible($user);
+
+        $request->validate(['avatar' => MediaStorage::imageRules()]);
+
+        $user->forceFill([
+            'avatar_path' => MediaStorage::replace($request->file('avatar'), "avatars/{$user->id}", $user->avatar_path),
+        ])->save();
+
+        return response()->json($user->load(['companies:id,name,code,color,logo_path', 'branches:id,name,code,company_id']));
+    }
+
+    public function removeAvatar(User $user): JsonResponse
+    {
+        $this->requireCompanyManager();
+        $this->ensureVisible($user);
+
+        MediaStorage::delete($user->avatar_path);
+        $user->forceFill(['avatar_path' => null])->save();
 
         return response()->json($user->load(['companies:id,name,code,color,logo_path', 'branches:id,name,code,company_id']));
     }

@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Models\Company;
+use App\Models\Organization;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -88,6 +90,49 @@ class BrandingImagesTest extends TestCase
 
         $this->deleteJson('/api/auth/avatar')->assertOk()->assertJsonPath('avatar_url', null);
         Storage::disk('public')->assertMissing($path);
+    }
+
+    public function test_only_a_super_admin_can_change_the_organization_logo(): void
+    {
+        $this->actingAsRole(Role::CompanyAdmin);
+        $this->postJson('/api/organization/logo', ['logo' => UploadedFile::fake()->image('org.png', 300, 300)])->assertForbidden();
+
+        $this->actingAsRole(Role::SuperAdmin);
+        $this->postJson('/api/organization/logo', ['logo' => UploadedFile::fake()->image('org.png', 300, 300)])->assertOk();
+        $path = Organization::current()->logo_path;
+        Storage::disk('public')->assertExists($path);
+        $this->getJson('/api/context')->assertJsonPath('organization.logo_url', Storage::disk('public')->url($path));
+
+        $this->deleteJson('/api/organization/logo')->assertOk()->assertJsonPath('logo_url', null);
+        Storage::disk('public')->assertMissing($path);
+    }
+
+    public function test_a_company_admin_can_set_the_picture_of_a_user_in_their_company(): void
+    {
+        $staff = User::factory()->role(Role::Staff)->create();
+        $staff->branches()->attach($this->store->id);
+        $this->actingAsRole(Role::CompanyAdmin);
+
+        $this->postJson("/api/users/{$staff->id}/avatar", ['avatar' => UploadedFile::fake()->image('staff.jpg', 300, 300)])
+            ->assertOk()
+            ->assertJsonPath('avatar_url', Storage::disk('public')->url($staff->fresh()->avatar_path));
+
+        $this->deleteJson("/api/users/{$staff->id}/avatar")->assertOk()->assertJsonPath('avatar_url', null);
+    }
+
+    public function test_pictures_of_users_outside_your_reach_cannot_be_changed(): void
+    {
+        $superAdmin = User::factory()->role(Role::SuperAdmin)->create();
+        $outsider = User::factory()->role(Role::CompanyAdmin)->create();
+        $outsider->companies()->attach(Company::factory()->create()->id);
+        $this->actingAsRole(Role::CompanyAdmin);
+
+        foreach ([$superAdmin, $outsider] as $user) {
+            $this->postJson("/api/users/{$user->id}/avatar", ['avatar' => UploadedFile::fake()->image('x.jpg', 300, 300)])->assertNotFound();
+        }
+
+        $staff = $this->actingAsRole(Role::Staff, [$this->store]);
+        $this->postJson("/api/users/{$staff->id}/avatar", ['avatar' => UploadedFile::fake()->image('x.jpg', 300, 300)])->assertForbidden();
     }
 
     public function test_profile_pictures_must_be_images(): void

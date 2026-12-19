@@ -123,4 +123,21 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | First Administrator
+    |--------------------------------------------------------------------------
+    |
+    | The super admin the production seeder creates. Without a password, one is
+    | generated and printed once. Remove the password from the environment
+    | after the first sign-in.
+    |
+    */
+
+    'initial_admin' => [
+        'name' => env('INITIAL_ADMIN_NAME', 'Administrator'),
+        'email' => env('INITIAL_ADMIN_EMAIL'),
+        'password' => env('INITIAL_ADMIN_PASSWORD'),
+    ],
+
 ];

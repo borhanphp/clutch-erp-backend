@@ -49,11 +49,15 @@ Route::middleware('auth:sanctum')->group(function (): void {
     // Organization-level administration (not scoped to the selected company).
     Route::get('organization', [OrganizationController::class, 'show'])->name('organization.show');
     Route::put('organization', [OrganizationController::class, 'update'])->name('organization.update');
+    Route::post('organization/logo', [OrganizationController::class, 'uploadLogo'])->name('organization.logo.store');
+    Route::delete('organization/logo', [OrganizationController::class, 'removeLogo'])->name('organization.logo.destroy');
     Route::apiResource('companies', CompanyController::class);
     Route::post('companies/{company}/logo', [CompanyController::class, 'uploadLogo'])->name('companies.logo.store');
     Route::delete('companies/{company}/logo', [CompanyController::class, 'removeLogo'])->name('companies.logo.destroy');
     Route::apiResource('branches', BranchController::class);
     Route::apiResource('users', UserController::class);
+    Route::post('users/{user}/avatar', [UserController::class, 'uploadAvatar'])->name('users.avatar.store');
+    Route::delete('users/{user}/avatar', [UserController::class, 'removeAvatar'])->name('users.avatar.destroy');
 
     // Everything below is scoped by the X-Company-Id / X-Branch-Id headers.
     Route::middleware('tenant')->group(function (): void {

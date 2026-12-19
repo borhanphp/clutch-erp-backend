@@ -14,6 +14,13 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Production gets the real organization only; demo trading data is for local and staging.
+        if (app()->isProduction()) {
+            $this->call(ProductionSeeder::class);
+
+            return;
+        }
+
         $this->call([DemoSeeder::class, OnlineStoreDemoSeeder::class]);
     }
 }

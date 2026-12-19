@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Support\Facades\Storage;
 
 #[Fillable([
     'organization_id', 'name', 'code', 'legal_name', 'tax_number', 'email', 'phone', 'address', 'currency', 'color', 'is_active',
@@ -75,10 +74,6 @@ class Company extends Model
      */
     protected function logoUrl(): Attribute
     {
-        return Attribute::get(function (): ?string {
-            $path = $this->attributes['logo_path'] ?? null;
-
-            return $path ? Storage::disk(config('filesystems.media_disk'))->url($path) : null;
-        });
+        return Attribute::get(fn (): ?string => MediaStorage::url($this->attributes['logo_path'] ?? null));
     }
 }
