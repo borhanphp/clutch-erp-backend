@@ -137,7 +137,7 @@ class ServiceJobController extends Controller
             'items.product.unit:id,short_name',
             'customer:id,name,phone',
             'branch:id,name,code,phone,email,address,city',
-            'company:id,name,legal_name,phone,email,address',
+            'company:id,name,legal_name,phone,email,address,logo_path',
             'creator:id,name',
         ]);
     }

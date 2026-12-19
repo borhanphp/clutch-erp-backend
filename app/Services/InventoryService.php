@@ -86,12 +86,55 @@ class InventoryService
         });
     }
 
+    /**
+     * On-hand stock not already promised to confirmed orders.
+     */
     public function availableQuantity(int $branchId, int $productId): float
     {
-        return (float) BranchStock::query()
+        $stock = BranchStock::query()
             ->where('branch_id', $branchId)
             ->where('product_id', $productId)
-            ->value('quantity');
+            ->first(['quantity', 'reserved_quantity']);
+
+        return $stock === null ? 0.0 : round($stock->quantity - $stock->reserved_quantity, 3);
+    }
+
+    /**
+     * Hold stock for a confirmed order so it cannot be sold to anyone else.
+     */
+    public function reserve(int $branchId, Product $product, float $quantity): void
+    {
+        DB::transaction(function () use ($branchId, $product, $quantity): void {
+            $stock = $this->lockStock($branchId, $product->id);
+            $available = round($stock->quantity - $stock->reserved_quantity, 3);
+
+            if (! $product->allow_negative_stock && $available < $quantity) {
+                throw ValidationException::withMessages([
+                    'items' => sprintf(
+                        'Insufficient stock for %s (%s): %s available, %s required.',
+                        $product->name,
+                        $product->sku,
+                        $this->formatQuantity(max(0, $available)),
+                        $this->formatQuantity($quantity),
+                    ),
+                ]);
+            }
+
+            $stock->reserved_quantity = round($stock->reserved_quantity + $quantity, 3);
+            $stock->save();
+        });
+    }
+
+    /**
+     * Give back stock held for an order that has shipped or been cancelled.
+     */
+    public function release(int $branchId, int $productId, float $quantity): void
+    {
+        DB::transaction(function () use ($branchId, $productId, $quantity): void {
+            $stock = $this->lockStock($branchId, $productId);
+            $stock->reserved_quantity = max(0, round($stock->reserved_quantity - $quantity, 3));
+            $stock->save();
+        });
     }
 
     public function averageCost(float $currentQuantity, float $currentCost, float $incomingQuantity, float $incomingCost): float

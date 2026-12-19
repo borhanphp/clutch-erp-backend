@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\MediaStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -71,6 +72,29 @@ class AuthController extends Controller
         return response()->json(self::userPayload($user));
     }
 
+    public function uploadAvatar(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $request->validate(['avatar' => MediaStorage::imageRules()]);
+
+        $user->forceFill([
+            'avatar_path' => MediaStorage::replace($request->file('avatar'), "avatars/{$user->id}", $user->avatar_path),
+        ])->save();
+
+        return response()->json(self::userPayload($user));
+    }
+
+    public function removeAvatar(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        MediaStorage::delete($user->avatar_path);
+        $user->forceFill(['avatar_path' => null])->save();
+
+        return response()->json(self::userPayload($user));
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -82,6 +106,7 @@ class AuthController extends Controller
             'email' => $user->email,
             'phone' => $user->phone,
             'job_title' => $user->job_title,
+            'avatar_url' => $user->avatar_url,
             'role' => $user->role->value,
             'role_label' => $user->role->label(),
             'is_active' => $user->is_active,

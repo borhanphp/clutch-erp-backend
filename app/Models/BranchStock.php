@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['branch_id', 'product_id', 'quantity', 'avg_cost', 'bin_location'])]
+#[Fillable(['branch_id', 'product_id', 'quantity', 'reserved_quantity', 'avg_cost', 'bin_location'])]
 class BranchStock extends Model
 {
     /**
@@ -14,7 +14,7 @@ class BranchStock extends Model
      */
     protected function casts(): array
     {
-        return ['quantity' => 'float', 'avg_cost' => 'float'];
+        return ['quantity' => 'float', 'reserved_quantity' => 'float', 'avg_cost' => 'float'];
     }
 
     public function branch(): BelongsTo

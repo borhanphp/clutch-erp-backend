@@ -7,6 +7,7 @@ use App\Models\BranchStock;
 use App\Models\Company;
 use App\Models\Organization;
 use App\Models\StockMovement;
+use App\Support\MediaStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -60,6 +61,34 @@ class CompanyController extends Controller
         abort_unless($this->currentUser()->canAccessCompany($company->id), 403);
 
         $company->update($this->validated($request, $company));
+
+        return response()->json($company);
+    }
+
+    /**
+     * Upload or replace the company logo shown in the app and on printed documents.
+     */
+    public function uploadLogo(Request $request, Company $company): JsonResponse
+    {
+        $this->requireCompanyManager();
+        abort_unless($this->currentUser()->canAccessCompany($company->id), 403);
+
+        $request->validate(['logo' => MediaStorage::imageRules()]);
+
+        $company->forceFill([
+            'logo_path' => MediaStorage::replace($request->file('logo'), "companies/{$company->id}", $company->logo_path),
+        ])->save();
+
+        return response()->json($company);
+    }
+
+    public function removeLogo(Company $company): JsonResponse
+    {
+        $this->requireCompanyManager();
+        abort_unless($this->currentUser()->canAccessCompany($company->id), 403);
+
+        MediaStorage::delete($company->logo_path);
+        $company->forceFill(['logo_path' => null])->save();
 
         return response()->json($company);
     }

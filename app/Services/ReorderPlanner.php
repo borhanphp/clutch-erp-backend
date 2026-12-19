@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
  * Works out, for every product at every branch, when to reorder and how much.
  *
  *   inventory position = on hand + still to arrive on open purchase orders
+ *                        − held for confirmed sales orders
  *   reorder point      = forecast demand over the lead time + safety stock
  *                        (never below the product's own reorder level)
  *   safety stock       = z × √(L·σd² + d²·σL²)
@@ -69,6 +70,7 @@ class ReorderPlanner
         $ids = $products->modelKeys();
         $branches = Branch::query()->whereIn('id', $branchIds)->orderBy('name')->get(['id', 'name', 'code']);
         $onHand = $this->onHand($branchIds, $ids);
+        $reserved = $this->reserved($branchIds, $ids);
         $onOrder = $this->onOrder($company->id, $branchIds, $ids);
         $history = $this->history($company->id, $branchIds, $ids, $products->where('allow_negative_stock', true)->modelKeys(), $start, $today);
         $leadTimes = $this->observedLeadTimes($company->id);
@@ -88,7 +90,8 @@ class ReorderPlanner
                     continue;
                 }
 
-                $line = $this->line($product, $branch, (float) $quantity, $incoming, $series, $leadTimes, $z, $coverDays, $today, $includeHistory);
+                $held = $reserved[$branch->id][$product->id] ?? 0.0;
+                $line = $this->line($product, $branch, (float) $quantity, $incoming, $held, $series, $leadTimes, $z, $coverDays, $today, $includeHistory);
                 $line['stocked'] = $quantity !== null || $series !== null || $incoming > 0;
                 $lines->push($line);
             }
@@ -107,6 +110,7 @@ class ReorderPlanner
         Branch $branch,
         float $onHand,
         float $onOrder,
+        float $reserved,
         ?array $history,
         array $leadTimes,
         float $z,
@@ -140,7 +144,7 @@ class ReorderPlanner
             $basis = $manualLevel >= $leadDemand ? 'reorder_level' : 'early_estimate';
         }
 
-        $position = $onHand + $onOrder;
+        $position = $onHand + $onOrder - $reserved;
         $needsOrder = $reorderPoint > 0 && $position <= $reorderPoint;
         $allowDecimal = (bool) $product->unit?->allow_decimal;
         $fixedQuantity = (float) $product->reorder_quantity;
@@ -182,6 +186,7 @@ class ReorderPlanner
             'supplier' => $supplier ? ['id' => $supplier->id, 'name' => $supplier->name, 'is_active' => $supplier->is_active] : null,
             'on_hand' => round($onHand, 3),
             'on_order' => round($onOrder, 3),
+            'reserved' => round($reserved, 3),
             'position' => round($position, 3),
             'daily_demand' => round($daily, 3),
             'forecast_30' => round($forecast->demandOver(30), 1),
@@ -243,6 +248,27 @@ class ReorderPlanner
         }
 
         return [(float) self::DEFAULT_LEAD_TIME, 0.0, 'default'];
+    }
+
+    /**
+     * @param  list<int>  $branchIds
+     * @param  list<int>  $productIds
+     * @return array<int, array<int, float>>
+     */
+    private function reserved(array $branchIds, array $productIds): array
+    {
+        $result = [];
+
+        DB::table('branch_stocks')
+            ->whereIn('branch_id', $branchIds)
+            ->whereIn('product_id', $productIds)
+            ->where('reserved_quantity', '>', 0)
+            ->get(['branch_id', 'product_id', 'reserved_quantity'])
+            ->each(function (object $row) use (&$result): void {
+                $result[$row->branch_id][$row->product_id] = (float) $row->reserved_quantity;
+            });
+
+        return $result;
     }
 
     /**

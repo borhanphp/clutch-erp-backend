@@ -74,14 +74,24 @@ class SalesOrderService
         });
     }
 
+    /**
+     * Confirm the order and hold its stock at the branch until it ships or is cancelled.
+     */
     public function confirm(SalesOrder $order): SalesOrder
     {
         $this->assertStatus($order, ['draft'], 'Only draft orders can be confirmed.');
-        $this->assertAvailability($order);
 
-        $order->update(['status' => 'confirmed', 'confirmed_at' => now()]);
+        return DB::transaction(function () use ($order): SalesOrder {
+            $order->load('items.product');
 
-        return $order;
+            foreach ($this->requiredQuantities($order) as $productId => $quantity) {
+                $this->inventory->reserve($order->branch_id, $order->items->firstWhere('product_id', $productId)->product, $quantity);
+            }
+
+            $order->update(['status' => 'confirmed', 'confirmed_at' => now()]);
+
+            return $order;
+        });
     }
 
     /**
@@ -94,6 +104,12 @@ class SalesOrderService
         return DB::transaction(function () use ($order, $note): SalesOrder {
             $order->load('items.product');
             $costTotal = 0.0;
+
+            if ($order->status === 'confirmed') {
+                $this->releaseReservations($order);
+            } else {
+                $this->assertAvailability($order);
+            }
 
             foreach ($order->items as $item) {
                 $movement = $this->inventory->post(
@@ -126,19 +142,45 @@ class SalesOrderService
     {
         $this->assertStatus($order, ['draft', 'confirmed'], 'Fulfilled orders cannot be cancelled.');
 
-        $order->update(['status' => 'cancelled']);
+        return DB::transaction(function () use ($order): SalesOrder {
+            if ($order->status === 'confirmed') {
+                $order->load('items');
+                $this->releaseReservations($order);
+            }
 
-        return $order;
+            $order->update(['status' => 'cancelled']);
+
+            return $order;
+        });
+    }
+
+    /**
+     * Total quantity ordered per product.
+     *
+     * @return array<int, float>
+     */
+    private function requiredQuantities(SalesOrder $order): array
+    {
+        $required = [];
+
+        foreach ($order->items as $item) {
+            $required[$item->product_id] = round(($required[$item->product_id] ?? 0) + $item->quantity, 3);
+        }
+
+        return $required;
+    }
+
+    private function releaseReservations(SalesOrder $order): void
+    {
+        foreach ($this->requiredQuantities($order) as $productId => $quantity) {
+            $this->inventory->release($order->branch_id, $productId, $quantity);
+        }
     }
 
     private function assertAvailability(SalesOrder $order): void
     {
-        $order->load('items.product');
-        $required = [];
-
-        foreach ($order->items as $item) {
-            $required[$item->product_id] = ($required[$item->product_id] ?? 0) + $item->quantity;
-        }
+        $order->loadMissing('items.product');
+        $required = $this->requiredQuantities($order);
 
         foreach ($order->items->unique('product_id') as $item) {
             if ($item->product->allow_negative_stock) {

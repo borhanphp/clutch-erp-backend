@@ -58,8 +58,13 @@ class CategoryController extends Controller
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('categories')->where('company_id', $this->companyId())->ignore($category?->id)],
+            'slug' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('categories')->where('company_id', $this->companyId())->ignore($category?->id)],
             'description' => ['nullable', 'string', 'max:255'],
             'color' => ['nullable', 'string', 'max:16'],
+            'is_online' => ['boolean'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
+        ], [
+            'slug.regex' => 'Use lowercase letters, numbers and single dashes only.',
         ]);
     }
 }

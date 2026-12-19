@@ -20,7 +20,7 @@ class UserController extends Controller
         $this->requireCompanyManager();
 
         $users = $this->visibleUsers()
-            ->with(['companies:id,name,code,color', 'branches:id,name,code,company_id'])
+            ->with(['companies:id,name,code,color,logo_path', 'branches:id,name,code,company_id'])
             ->when($request->filled('search'), function (Builder $query) use ($request): void {
                 $term = $this->likeTerm($request->string('search'));
                 $query->where(fn (Builder $q) => $q->whereRaw('LOWER(name) LIKE ?', [$term])->orWhereRaw('LOWER(email) LIKE ?', [$term]));
@@ -48,7 +48,7 @@ class UserController extends Controller
             return $user;
         });
 
-        return response()->json($user->load(['companies:id,name,code,color', 'branches:id,name,code,company_id']), 201);
+        return response()->json($user->load(['companies:id,name,code,color,logo_path', 'branches:id,name,code,company_id']), 201);
     }
 
     public function show(User $user): JsonResponse
@@ -56,7 +56,7 @@ class UserController extends Controller
         $this->requireCompanyManager();
         $this->ensureVisible($user);
 
-        return response()->json($user->load(['companies:id,name,code,color', 'branches:id,name,code,company_id']));
+        return response()->json($user->load(['companies:id,name,code,color,logo_path', 'branches:id,name,code,company_id']));
     }
 
     public function update(Request $request, User $user): JsonResponse
@@ -82,7 +82,7 @@ class UserController extends Controller
             $this->syncAccess($user, $data);
         });
 
-        return response()->json($user->load(['companies:id,name,code,color', 'branches:id,name,code,company_id']));
+        return response()->json($user->load(['companies:id,name,code,color,logo_path', 'branches:id,name,code,company_id']));
     }
 
     public function destroy(User $user): JsonResponse

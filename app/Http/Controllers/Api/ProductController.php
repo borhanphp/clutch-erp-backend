@@ -20,6 +20,7 @@ class ProductController extends Controller
 
         ProductStockQuery::applyFilters($query, $request);
         $query->when($request->has('auto_reorder'), fn ($q) => $q->where('products.auto_reorder', $request->boolean('auto_reorder')));
+        $query->when($request->has('online'), fn ($q) => $q->where('products.is_online', $request->boolean('online')));
         $sort = ProductStockQuery::sort($request);
 
         return response()->json(
@@ -89,7 +90,7 @@ class ProductController extends Controller
             ->get();
 
         return response()->json([
-            'product' => $product->load(['category:id,name,color', 'unit:id,name,short_name', 'preferredSupplier:id,name,lead_time_days']),
+            'product' => $product->load(['category:id,name,color', 'unit:id,name,short_name', 'preferredSupplier:id,name,lead_time_days', 'images']),
             'stocks' => $stocks,
             'movements' => $movements,
             'trend' => $trend,
@@ -136,13 +137,16 @@ class ProductController extends Controller
 
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'slug' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('products')->where('company_id', $companyId)->ignore($product?->id)],
             'sku' => ['required', 'string', 'max:64', Rule::unique('products')->where('company_id', $companyId)->ignore($product?->id)],
             'barcode' => ['nullable', 'string', 'max:64'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'online_description' => ['nullable', 'string', 'max:20000'],
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')->where('company_id', $companyId)],
             'unit_id' => ['nullable', 'integer', Rule::exists('units', 'id')->where('company_id', $companyId)],
             'cost_price' => ['required', 'numeric', 'min:0'],
             'sell_price' => ['required', 'numeric', 'min:0'],
+            'compare_at_price' => ['nullable', 'numeric', 'min:0'],
             'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'reorder_level' => ['nullable', 'numeric', 'min:0'],
             'reorder_quantity' => ['nullable', 'numeric', 'min:0'],
@@ -151,6 +155,10 @@ class ProductController extends Controller
             'auto_reorder' => ['boolean'],
             'allow_negative_stock' => ['boolean'],
             'is_active' => ['boolean'],
+            'is_online' => ['boolean'],
+            'is_featured' => ['boolean'],
+        ], [
+            'slug.regex' => 'Use lowercase letters, numbers and single dashes only.',
         ]);
     }
 }

@@ -7,8 +7,10 @@ use App\Http\Controllers\Api\CompanyController;
 use App\Http\Controllers\Api\ContextController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\OnlineStoreController;
 use App\Http\Controllers\Api\OrganizationController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\ProductImageController;
 use App\Http\Controllers\Api\PurchaseOrderController;
 use App\Http\Controllers\Api\ReorderController;
 use App\Http\Controllers\Api\ReportController;
@@ -21,13 +23,25 @@ use App\Http\Controllers\Api\StockTransferController;
 use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\UnitController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Store\CatalogController;
+use App\Http\Controllers\Store\ShopController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('auth.login');
 
+// Public web shop API. The website names its shop in the X-Store header.
+Route::prefix('store/v1')->name('store.')->middleware(['throttle:shop', 'shop'])->group(function (): void {
+    Route::get('/', [ShopController::class, 'show'])->name('show');
+    Route::get('categories', [CatalogController::class, 'categories'])->name('categories');
+    Route::get('products', [CatalogController::class, 'products'])->name('products.index');
+    Route::get('products/{slug}', [CatalogController::class, 'product'])->name('products.show');
+});
+
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');
     Route::put('auth/profile', [AuthController::class, 'updateProfile'])->name('auth.profile');
+    Route::post('auth/avatar', [AuthController::class, 'uploadAvatar'])->name('auth.avatar.store');
+    Route::delete('auth/avatar', [AuthController::class, 'removeAvatar'])->name('auth.avatar.destroy');
     Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
 
     Route::get('context', ContextController::class)->name('context');
@@ -36,6 +50,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('organization', [OrganizationController::class, 'show'])->name('organization.show');
     Route::put('organization', [OrganizationController::class, 'update'])->name('organization.update');
     Route::apiResource('companies', CompanyController::class);
+    Route::post('companies/{company}/logo', [CompanyController::class, 'uploadLogo'])->name('companies.logo.store');
+    Route::delete('companies/{company}/logo', [CompanyController::class, 'removeLogo'])->name('companies.logo.destroy');
     Route::apiResource('branches', BranchController::class);
     Route::apiResource('users', UserController::class);
 
@@ -48,6 +64,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::apiResource('units', UnitController::class)->except('show');
         Route::get('products/lookup', [ProductController::class, 'lookup'])->name('products.lookup');
         Route::apiResource('products', ProductController::class);
+        Route::post('products/{product}/images', [ProductImageController::class, 'store'])->name('products.images.store');
+        Route::put('products/{product}/images/order', [ProductImageController::class, 'reorder'])->name('products.images.reorder');
+        Route::put('products/{product}/images/{image}', [ProductImageController::class, 'update'])->name('products.images.update');
+        Route::delete('products/{product}/images/{image}', [ProductImageController::class, 'destroy'])->name('products.images.destroy');
+
+        Route::get('online-store', [OnlineStoreController::class, 'show'])->name('online-store.show');
+        Route::put('online-store', [OnlineStoreController::class, 'update'])->name('online-store.update');
         Route::apiResource('suppliers', SupplierController::class)->parameters(['suppliers' => 'id']);
         Route::apiResource('customers', CustomerController::class)->parameters(['customers' => 'id']);
 

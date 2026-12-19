@@ -21,7 +21,7 @@ class ContextController extends Controller
             ->whereIn('id', $user->accessibleCompanyIds())
             ->orderBy('name')
             ->with(['branches' => fn ($query) => $query->whereIn('id', $branchIds)->orderBy('name')])
-            ->get(['id', 'name', 'code', 'color', 'currency', 'is_active']);
+            ->get(['id', 'name', 'code', 'color', 'logo_path', 'currency', 'is_active']);
 
         return response()->json([
             'organization' => Organization::current(),

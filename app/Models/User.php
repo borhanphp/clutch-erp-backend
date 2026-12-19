@@ -3,17 +3,22 @@
 namespace App\Models;
 
 use App\Enums\Role;
+use App\Support\MediaStorage;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Attributes\Appends;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password', 'role', 'phone', 'job_title', 'is_active', 'last_login_at'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'avatar_path'])]
+#[Appends(['avatar_url'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -24,6 +29,11 @@ class User extends Authenticatable
 
     /** @var list<int>|null */
     private ?array $companyIdCache = null;
+
+    protected static function booted(): void
+    {
+        static::deleted(fn (User $user) => MediaStorage::delete($user->avatar_path));
+    }
 
     /**
      * @return array<string, string>
@@ -37,6 +47,20 @@ class User extends Authenticatable
             'role' => Role::class,
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Public address of the profile picture, or null when the user has none.
+     *
+     * @return Attribute<string|null, never>
+     */
+    protected function avatarUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            $path = $this->attributes['avatar_path'] ?? null;
+
+            return $path ? Storage::disk(config('filesystems.media_disk'))->url($path) : null;
+        });
     }
 
     public function companies(): BelongsToMany
