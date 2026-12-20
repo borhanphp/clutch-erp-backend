@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 #[Fillable(['name', 'legal_name', 'email', 'phone', 'website', 'address', 'currency', 'timezone', 'date_format'])]
 #[Hidden(['logo_path'])]
@@ -23,6 +24,16 @@ class Organization extends Model
         return $this->hasMany(Company::class);
     }
 
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    public function branches(): HasManyThrough
+    {
+        return $this->hasManyThrough(Branch::class, Company::class);
+    }
+
     /**
      * Public address of the organization logo, or null when it has none.
      *
@@ -31,13 +42,5 @@ class Organization extends Model
     protected function logoUrl(): Attribute
     {
         return Attribute::get(fn (): ?string => MediaStorage::url($this->attributes['logo_path'] ?? null));
-    }
-
-    /**
-     * The system runs a single organization; create it on first access.
-     */
-    public static function current(): self
-    {
-        return self::query()->firstOrCreate([], ['name' => config('app.name')]);
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountType;
 use App\Http\Middleware\ResolveOnlineStore;
 use App\Http\Middleware\ResolveTenantContext;
 use Illuminate\Foundation\Application;
@@ -17,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'tenant' => ResolveTenantContext::class,
+            'account' => EnsureAccountType::class,
             'shop' => ResolveOnlineStore::class,
         ]);
     })

@@ -122,7 +122,7 @@ class BranchController extends Controller
             'phone' => ['nullable', 'string', 'max:40'],
             'address' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:255'],
-            'manager_id' => ['nullable', 'integer', 'exists:users,id'],
+            'manager_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('organization_id', $this->currentUser()->organization_id)],
             'is_active' => ['boolean'],
         ]);
 

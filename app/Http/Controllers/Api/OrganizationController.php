@@ -3,10 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Branch;
-use App\Models\Company;
-use App\Models\Organization;
-use App\Models\User;
 use App\Support\MediaStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,11 +12,11 @@ class OrganizationController extends Controller
     public function show(): JsonResponse
     {
         return response()->json([
-            'organization' => Organization::current(),
+            'organization' => $organization = $this->organization(),
             'stats' => [
-                'companies' => Company::query()->count(),
-                'branches' => Branch::query()->count(),
-                'users' => User::query()->count(),
+                'companies' => $organization->companies()->count(),
+                'branches' => $organization->branches()->count(),
+                'users' => $organization->users()->count(),
             ],
         ]);
     }
@@ -41,7 +37,7 @@ class OrganizationController extends Controller
             'date_format' => ['required', 'string', 'max:32'],
         ]);
 
-        $organization = Organization::current();
+        $organization = $this->organization();
         $organization->update([...$data, 'currency' => strtoupper($data['currency'])]);
 
         return response()->json($organization);
@@ -56,7 +52,7 @@ class OrganizationController extends Controller
 
         $request->validate(['logo' => MediaStorage::imageRules()]);
 
-        $organization = Organization::current();
+        $organization = $this->organization();
         $organization->forceFill([
             'logo_path' => MediaStorage::replace($request->file('logo'), 'organization', $organization->logo_path),
         ])->save();
@@ -68,7 +64,7 @@ class OrganizationController extends Controller
     {
         $this->requireSuperAdmin();
 
-        $organization = Organization::current();
+        $organization = $this->organization();
         MediaStorage::delete($organization->logo_path);
         $organization->forceFill(['logo_path' => null])->save();
 

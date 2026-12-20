@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Organization;
 use App\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
@@ -16,6 +17,14 @@ abstract class Controller
     protected function currentUser(): User
     {
         return request()->user();
+    }
+
+    /**
+     * The organization the signed-in user belongs to; everything they see lives inside it.
+     */
+    protected function organization(): Organization
+    {
+        return $this->currentUser()->organization;
     }
 
     protected function companyId(): int

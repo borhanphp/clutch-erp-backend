@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Organization;
+use App\Models\PlatformAdmin;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\StockTransfer;
@@ -62,6 +63,7 @@ class DemoSeeder extends Seeder
         ]);
 
         $admin = User::query()->create([
+            'organization_id' => $organization->id,
             'name' => 'Olivia Hart',
             'email' => 'admin@clutch.test',
             'password' => 'password',
@@ -69,6 +71,8 @@ class DemoSeeder extends Seeder
             'job_title' => 'Group Operations Director',
             'phone' => '+61 400 100 200',
         ]);
+
+        PlatformAdmin::query()->create(['name' => 'Platform Admin', 'email' => 'platform@clutch.test', 'password' => 'password']);
 
         Auth::setUser($admin);
 
@@ -96,6 +100,7 @@ class DemoSeeder extends Seeder
 
         foreach ($blueprint['users'] as $user) {
             $model = User::query()->create([
+                'organization_id' => $organization->id,
                 'name' => $user['name'],
                 'email' => $user['email'],
                 'password' => 'password',

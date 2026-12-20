@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Company;
-use App\Models\Organization;
 use Illuminate\Http\JsonResponse;
 
 class ContextController extends Controller
@@ -24,7 +23,7 @@ class ContextController extends Controller
             ->get(['id', 'name', 'code', 'color', 'logo_path', 'currency', 'is_active']);
 
         return response()->json([
-            'organization' => Organization::current(),
+            'organization' => $this->organization(),
             'companies' => $companies,
         ]);
     }

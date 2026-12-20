@@ -42,6 +42,7 @@ class UserController extends Controller
         $user = DB::transaction(function () use ($data): User {
             $user = User::query()->create([
                 ...collect($data)->except(['company_ids', 'branch_ids'])->all(),
+                'organization_id' => $this->currentUser()->organization_id,
                 'email' => mb_strtolower($data['email']),
             ]);
             $this->syncAccess($user, $data);
@@ -137,12 +138,13 @@ class UserController extends Controller
         $actor = $this->currentUser();
 
         if ($actor->isSuperAdmin()) {
-            return User::query();
+            return User::query()->where('organization_id', $actor->organization_id);
         }
 
         $companyIds = $actor->accessibleCompanyIds();
 
         return User::query()
+            ->where('organization_id', $actor->organization_id)
             ->where('role', '!=', Role::SuperAdmin->value)
             ->where(function (Builder $query) use ($companyIds): void {
                 $query->whereHas('companies', fn (Builder $q) => $q->whereIn('companies.id', $companyIds))

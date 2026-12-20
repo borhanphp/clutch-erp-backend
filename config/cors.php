@@ -21,7 +21,7 @@ return [
 
     'allowed_origins' => array_values(array_filter(array_map(
         fn (string $origin): string => rtrim(trim($origin), '/'),
-        explode(',', (string) env('FRONTEND_URL', 'http://localhost:3000')),
+        explode(',', (string) env('FRONTEND_URL', 'http://localhost:3000,http://localhost:3002')),
     ))),
 
     'allowed_origins_patterns' => [],

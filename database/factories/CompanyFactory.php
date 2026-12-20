@@ -17,7 +17,8 @@ class CompanyFactory extends Factory
     public function definition(): array
     {
         return [
-            'organization_id' => fn () => Organization::current()->id,
+            // Tests share one organization unless they create another on purpose.
+            'organization_id' => fn () => Organization::query()->value('id') ?? Organization::factory()->create()->id,
             'name' => fake()->company(),
             'code' => strtoupper(fake()->unique()->lexify('???')),
             'color' => fake()->hexColor(),

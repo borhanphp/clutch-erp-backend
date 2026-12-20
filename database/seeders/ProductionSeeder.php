@@ -42,11 +42,11 @@ class ProductionSeeder extends Seeder
                 ['organization_id' => $organization->id, 'name' => self::COMPANY_NAME, 'legal_name' => self::COMPANY_NAME],
             );
 
-            $this->seedAdmin(mb_strtolower($email));
+            $this->seedAdmin($organization, mb_strtolower($email));
         });
     }
 
-    private function seedAdmin(string $email): void
+    private function seedAdmin(Organization $organization, string $email): void
     {
         if (User::query()->where('email', $email)->exists()) {
             $this->command?->info("The administrator {$email} already exists and was left unchanged.");
@@ -62,6 +62,7 @@ class ProductionSeeder extends Seeder
         }
 
         User::query()->create([
+            'organization_id' => $organization->id,
             'name' => config('app.initial_admin.name') ?: 'Administrator',
             'email' => $email,
             'password' => $password,

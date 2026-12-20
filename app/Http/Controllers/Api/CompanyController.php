@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\BranchStock;
 use App\Models\Company;
-use App\Models\Organization;
 use App\Models\StockMovement;
 use App\Support\MediaStorage;
 use Illuminate\Http\JsonResponse;
@@ -42,7 +41,7 @@ class CompanyController extends Controller
 
         $company = Company::query()->create([
             ...$this->validated($request),
-            'organization_id' => Organization::current()->id,
+            'organization_id' => $this->currentUser()->organization_id,
         ]);
 
         return response()->json($company, 201);
@@ -115,7 +114,7 @@ class CompanyController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'max:12', 'alpha_dash', Rule::unique('companies', 'code')->ignore($company?->id)],
+            'code' => ['required', 'string', 'max:12', 'alpha_dash', Rule::unique('companies', 'code')->where('organization_id', $this->currentUser()->organization_id)->ignore($company?->id)],
             'legal_name' => ['nullable', 'string', 'max:255'],
             'tax_number' => ['nullable', 'string', 'max:64'],
             'email' => ['nullable', 'email', 'max:255'],

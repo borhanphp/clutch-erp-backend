@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Models\Company;
-use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -99,7 +98,7 @@ class BrandingImagesTest extends TestCase
 
         $this->actingAsRole(Role::SuperAdmin);
         $this->postJson('/api/organization/logo', ['logo' => UploadedFile::fake()->image('org.png', 300, 300)])->assertOk();
-        $path = Organization::current()->logo_path;
+        $path = $this->company->organization->fresh()->logo_path;
         Storage::disk('public')->assertExists($path);
         $this->getJson('/api/context')->assertJsonPath('organization.logo_url', Storage::disk('public')->url($path));
 

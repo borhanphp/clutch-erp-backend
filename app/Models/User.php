@@ -10,12 +10,13 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'email', 'password', 'role', 'phone', 'job_title', 'is_active', 'last_login_at'])]
+#[Fillable(['organization_id', 'name', 'email', 'password', 'role', 'phone', 'job_title', 'is_active', 'last_login_at'])]
 #[Hidden(['password', 'remember_token', 'avatar_path'])]
 #[Appends(['avatar_url'])]
 class User extends Authenticatable
@@ -56,6 +57,11 @@ class User extends Authenticatable
     protected function avatarUrl(): Attribute
     {
         return Attribute::get(fn (): ?string => MediaStorage::url($this->attributes['avatar_path'] ?? null));
+    }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
     }
 
     public function companies(): BelongsToMany
@@ -100,15 +106,18 @@ class User extends Authenticatable
             return $this->companyIdCache;
         }
 
-        $ids = match (true) {
-            $this->isSuperAdmin() => Company::query()->pluck('id'),
-            $this->isCompanyAdmin() => $this->companies()->pluck('companies.id'),
-            default => $this->branches()->distinct()->pluck('branches.company_id'),
-        };
+        $companies = Company::query()->where('organization_id', $this->organization_id);
+
+        // A super admin runs their own organization, never anyone else's.
+        if (! $this->isSuperAdmin()) {
+            $companies->whereIn('id', $this->isCompanyAdmin()
+                ? $this->companies()->pluck('companies.id')
+                : $this->branches()->distinct()->pluck('branches.company_id'));
+        }
 
         // Same order as the context endpoint, so a request without X-Company-Id
         // falls back to the company the app shows first.
-        $ids = Company::query()->whereIn('id', $ids)->orderBy('name')->pluck('id');
+        $ids = $companies->orderBy('name')->pluck('id');
 
         return $this->companyIdCache = $ids->map(fn ($id): int => (int) $id)->values()->all();
     }
@@ -124,11 +133,11 @@ class User extends Authenticatable
             return $this->branchIdCache[$key];
         }
 
-        $query = match (true) {
-            $this->isSuperAdmin() => Branch::query(),
-            $this->isCompanyAdmin() => Branch::query()->whereIn('company_id', $this->accessibleCompanyIds()),
-            default => Branch::query()->whereIn('id', $this->branches()->pluck('branches.id')),
-        };
+        $query = Branch::query()->whereIn('company_id', $this->accessibleCompanyIds());
+
+        if (! $this->canManageCompanies()) {
+            $query->whereIn('id', $this->branches()->pluck('branches.id'));
+        }
 
         if ($companyId !== null) {
             $query->where('company_id', $companyId);

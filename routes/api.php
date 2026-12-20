@@ -23,6 +23,8 @@ use App\Http\Controllers\Api\StockTransferController;
 use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\UnitController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Platform\AuthController as PlatformAuthController;
+use App\Http\Controllers\Platform\OrganizationController as PlatformOrganizationController;
 use App\Http\Controllers\Store\CatalogController;
 use App\Http\Controllers\Store\ShopController;
 use Illuminate\Support\Facades\Route;
@@ -37,7 +39,18 @@ Route::prefix('store/v1')->name('store.')->middleware(['throttle:shop', 'shop'])
     Route::get('products/{slug}', [CatalogController::class, 'product'])->name('products.show');
 });
 
-Route::middleware('auth:sanctum')->group(function (): void {
+// Admin panel: platform admins register and look after organizations.
+Route::prefix('platform')->name('platform.')->group(function (): void {
+    Route::post('auth/login', [PlatformAuthController::class, 'login'])->middleware('throttle:10,1')->name('auth.login');
+
+    Route::middleware(['auth:sanctum', 'account:platform'])->group(function (): void {
+        Route::get('auth/me', [PlatformAuthController::class, 'me'])->name('auth.me');
+        Route::post('auth/logout', [PlatformAuthController::class, 'logout'])->name('auth.logout');
+        Route::apiResource('organizations', PlatformOrganizationController::class)->except('destroy');
+    });
+});
+
+Route::middleware(['auth:sanctum', 'account:staff'])->group(function (): void {
     Route::get('auth/me', [AuthController::class, 'me'])->name('auth.me');
     Route::put('auth/profile', [AuthController::class, 'updateProfile'])->name('auth.profile');
     Route::post('auth/avatar', [AuthController::class, 'uploadAvatar'])->name('auth.avatar.store');
