@@ -23,6 +23,7 @@ class ShopCategoryResource extends JsonResource
             'description' => $this->description,
             'color' => $this->color,
             'product_count' => (int) ($this->product_count ?? 0),
+            'image' => $this->cover === null ? null : ['url' => $this->cover->url, 'alt' => $this->cover->alt ?: $this->name],
         ];
     }
 }

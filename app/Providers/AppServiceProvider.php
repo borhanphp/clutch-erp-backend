@@ -37,5 +37,11 @@ class AppServiceProvider extends ServiceProvider
 
         // The website renders pages on its server, so many shoppers can share one address.
         RateLimiter::for('shop', fn (Request $request) => Limit::perMinute(600)->by($request->ip()));
+
+        // Placing orders: the website passes on each shopper's address, with an overall cap per server as a backstop.
+        RateLimiter::for('shop-orders', fn (Request $request) => [
+            Limit::perMinute(6)->by('shopper:'.$request->ip().'|'.$request->header('X-Shopper-Ip', '')),
+            Limit::perMinute(120)->by('server:'.$request->ip()),
+        ]);
     }
 }

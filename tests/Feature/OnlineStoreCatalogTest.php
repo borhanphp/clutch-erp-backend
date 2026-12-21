@@ -175,6 +175,26 @@ class OnlineStoreCatalogTest extends TestCase
             ->assertJsonPath('data.1.product_count', 1);
     }
 
+    public function test_categories_show_a_photo_from_a_published_product(): void
+    {
+        $category = Category::factory()->for($this->company)->create(['name' => 'Cases']);
+        $empty = Category::factory()->for($this->company)->create(['name' => 'Cables']);
+        $hidden = $this->product(['category_id' => $category->id]);
+        $hidden->images()->create(['disk' => 'public', 'path' => 'products/hidden.jpg']);
+        $plain = $this->onlineProduct(['category_id' => $category->id]);
+        $plain->images()->create(['disk' => 'public', 'path' => 'products/plain.jpg']);
+        $featured = $this->onlineProduct(['category_id' => $category->id, 'is_featured' => true]);
+        $featured->images()->create(['disk' => 'public', 'path' => 'products/featured-2.jpg', 'sort_order' => 2]);
+        $featured->images()->create(['disk' => 'public', 'path' => 'products/featured-1.jpg', 'sort_order' => 1]);
+        $this->onlineProduct(['category_id' => $empty->id]);
+
+        $categories = collect($this->shopJson('/api/store/v1/categories')->assertOk()->json('data'))->keyBy('slug');
+
+        $this->assertStringEndsWith('products/featured-1.jpg', $categories[$category->slug]['image']['url']);
+        $this->assertSame('Cases', $categories[$category->slug]['image']['alt']);
+        $this->assertNull($categories[$empty->slug]['image']);
+    }
+
     public function test_slugs_are_generated_uniquely_within_a_company(): void
     {
         $first = $this->product(['name' => 'Screen Guard']);

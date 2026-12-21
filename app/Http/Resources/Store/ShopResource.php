@@ -36,6 +36,8 @@ class ShopResource extends JsonResource
             'payment_methods' => array_values(array_filter([
                 $this->cash_on_delivery ? 'cash_on_delivery' : null,
             ])),
+            // Shoppers can order on the website (otherwise they order by phone or WhatsApp).
+            'checkout' => $this->cash_on_delivery && $this->fulfilment_branch_id !== null,
         ];
     }
 }

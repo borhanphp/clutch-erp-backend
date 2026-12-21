@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Category;
 use App\Models\OnlineStore;
 use App\Models\Product;
+use App\Models\ProductImage;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -45,6 +46,35 @@ class ShopCatalog
                 ->where('products.is_online', true)])
             ->orderBy('sort_order')
             ->orderBy('name');
+    }
+
+    /**
+     * A photo for each category's tile: the first photo of its featured (else any) published product.
+     *
+     * @param  list<int>  $categoryIds
+     * @return array<int, ProductImage>
+     */
+    public static function categoryCovers(OnlineStore $store, array $categoryIds): array
+    {
+        if ($categoryIds === []) {
+            return [];
+        }
+
+        return ProductImage::query()
+            ->join('products', 'products.id', '=', 'product_images.product_id')
+            ->where('products.company_id', $store->company_id)
+            ->where('products.is_active', true)
+            ->where('products.is_online', true)
+            ->whereIn('products.category_id', $categoryIds)
+            ->orderByDesc('products.is_featured')
+            ->orderBy('products.id')
+            ->orderBy('product_images.sort_order')
+            ->orderBy('product_images.id')
+            ->select('product_images.*', 'products.category_id as cover_category_id')
+            ->get()
+            ->unique('cover_category_id')
+            ->keyBy('cover_category_id')
+            ->all();
     }
 
     /**

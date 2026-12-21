@@ -30,6 +30,8 @@ class SalesOrderController extends Controller
                 $term = $this->likeTerm($request->string('search'));
                 $query->where(fn (Builder $q) => $q->whereRaw('LOWER(number) LIKE ?', [$term])
                     ->orWhereRaw('LOWER(customer_reference) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(shipping_name) LIKE ?', [$term])
+                    ->orWhereRaw('shipping_phone LIKE ?', [$term])
                     ->orWhereHas('customer', fn (Builder $c) => $c->whereRaw('LOWER(name) LIKE ?', [$term])));
             })
             ->latest('order_date')

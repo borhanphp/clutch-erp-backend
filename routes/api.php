@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Platform\AuthController as PlatformAuthController;
 use App\Http\Controllers\Platform\OrganizationController as PlatformOrganizationController;
 use App\Http\Controllers\Store\CatalogController;
+use App\Http\Controllers\Store\CheckoutController;
 use App\Http\Controllers\Store\ShopController;
 use Illuminate\Support\Facades\Route;
 
@@ -38,6 +39,9 @@ Route::prefix('store/v1')->name('store.')->middleware(['throttle:shop', 'shop'])
     Route::get('categories', [CatalogController::class, 'categories'])->name('categories');
     Route::get('products', [CatalogController::class, 'products'])->name('products.index');
     Route::get('products/{slug}', [CatalogController::class, 'product'])->name('products.show');
+    Route::post('cart', [CheckoutController::class, 'quote'])->name('cart.quote');
+    Route::post('orders', [CheckoutController::class, 'store'])->middleware('throttle:shop-orders')->name('orders.store');
+    Route::get('orders/{token}', [CheckoutController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->name('orders.show');
 });
 
 // Admin panel: platform admins register and look after organizations.

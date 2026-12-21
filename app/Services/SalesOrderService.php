@@ -12,10 +12,11 @@ class SalesOrderService
     public function __construct(private InventoryService $inventory) {}
 
     /**
-     * Create or update a draft sales order. Sales made at the till (channel "pos") are
-     * numbered in their own series, POS-000001.
+     * Create or update a draft sales order. Till sales (channel "pos") and web shop orders
+     * (channel "online") are numbered in their own series, POS-000001 and WEB-000001.
+     * A delivery charge, when given, is added to the total; editing an order keeps its existing charge.
      *
-     * @param  array{branch_id: int, customer_id?: ?int, order_date: string, customer_reference?: ?string, notes?: ?string, items: list<array{product_id: int, quantity: float, unit_price: float, discount?: ?float, tax_rate?: ?float}>}  $data
+     * @param  array{branch_id: int, customer_id?: ?int, order_date: string, customer_reference?: ?string, notes?: ?string, delivery_charge?: ?float, items: list<array{product_id: int, quantity: float, unit_price: float, discount?: ?float, tax_rate?: ?float}>}  $data
      */
     public function save(?SalesOrder $order, array $data, int $companyId, string $channel = 'order'): SalesOrder
     {
@@ -26,7 +27,7 @@ class SalesOrderService
         return DB::transaction(function () use ($order, $data, $companyId, $channel): SalesOrder {
             $order ??= new SalesOrder([
                 'company_id' => $companyId,
-                'number' => DocumentSequence::next($companyId, $channel === 'pos' ? 'POS' : 'SO'),
+                'number' => DocumentSequence::next($companyId, SalesOrder::NUMBER_PREFIXES[$channel] ?? 'SO'),
                 'status' => 'draft',
                 'channel' => $channel,
                 'created_by' => auth()->id(),
@@ -57,6 +58,8 @@ class SalesOrderService
                 ];
             }
 
+            $deliveryCharge = round((float) ($data['delivery_charge'] ?? $order->delivery_charge ?? 0), 2);
+
             $order->fill([
                 'branch_id' => $data['branch_id'],
                 'customer_id' => $data['customer_id'] ?? null,
@@ -66,7 +69,8 @@ class SalesOrderService
                 'subtotal' => round($subtotal, 2),
                 'discount_total' => round($discountTotal, 2),
                 'tax_total' => round($taxTotal, 2),
-                'total' => round($subtotal - $discountTotal + $taxTotal, 2),
+                'delivery_charge' => $deliveryCharge,
+                'total' => round($subtotal - $discountTotal + $taxTotal + $deliveryCharge, 2),
             ])->save();
 
             $order->items()->delete();
