@@ -25,6 +25,7 @@ class SalesOrderController extends Controller
             ->withCount('items')
             ->when($request->filled('status'), fn (Builder $query) => $query->where('status', $request->string('status')))
             ->when($request->filled('customer_id'), fn (Builder $query) => $query->where('customer_id', $request->integer('customer_id')))
+            ->when($request->filled('channel'), fn (Builder $query) => $query->where('channel', $request->string('channel')))
             ->when($request->filled('search'), function (Builder $query) use ($request): void {
                 $term = $this->likeTerm($request->string('search'));
                 $query->where(fn (Builder $q) => $q->whereRaw('LOWER(number) LIKE ?', [$term])
@@ -108,6 +109,8 @@ class SalesOrderController extends Controller
             'customer:id,name,email,phone,address,city,payment_terms',
             'branch:id,name,code,address,city',
             'creator:id,name',
+            'company:id,name,legal_name,phone,email,address,tax_number,logo_path',
+            'payments:id,payable_type,payable_id,method,amount,reference,paid_at',
         ]);
     }
 

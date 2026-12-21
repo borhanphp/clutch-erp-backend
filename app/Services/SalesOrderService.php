@@ -12,21 +12,23 @@ class SalesOrderService
     public function __construct(private InventoryService $inventory) {}
 
     /**
-     * Create or update a draft sales order.
+     * Create or update a draft sales order. Sales made at the till (channel "pos") are
+     * numbered in their own series, POS-000001.
      *
      * @param  array{branch_id: int, customer_id?: ?int, order_date: string, customer_reference?: ?string, notes?: ?string, items: list<array{product_id: int, quantity: float, unit_price: float, discount?: ?float, tax_rate?: ?float}>}  $data
      */
-    public function save(?SalesOrder $order, array $data, int $companyId): SalesOrder
+    public function save(?SalesOrder $order, array $data, int $companyId, string $channel = 'order'): SalesOrder
     {
         if ($order !== null && $order->status !== 'draft') {
             throw ValidationException::withMessages(['status' => 'Only draft sales orders can be edited.']);
         }
 
-        return DB::transaction(function () use ($order, $data, $companyId): SalesOrder {
+        return DB::transaction(function () use ($order, $data, $companyId, $channel): SalesOrder {
             $order ??= new SalesOrder([
                 'company_id' => $companyId,
-                'number' => DocumentSequence::next($companyId, 'SO'),
+                'number' => DocumentSequence::next($companyId, $channel === 'pos' ? 'POS' : 'SO'),
                 'status' => 'draft',
+                'channel' => $channel,
                 'created_by' => auth()->id(),
             ]);
 

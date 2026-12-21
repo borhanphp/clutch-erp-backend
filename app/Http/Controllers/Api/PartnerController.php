@@ -47,6 +47,7 @@ abstract class PartnerController extends Controller
                 $query->where(function (Builder $q) use ($term): void {
                     $q->whereRaw('LOWER(name) LIKE ?', [$term])
                         ->orWhereRaw('LOWER(email) LIKE ?', [$term])
+                        ->orWhere('phone', 'like', $term)
                         ->orWhereRaw('LOWER(code) LIKE ?', [$term])
                         ->orWhereRaw('LOWER(contact_person) LIKE ?', [$term]);
                 });

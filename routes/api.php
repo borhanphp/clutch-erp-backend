@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\OnlineStoreController;
 use App\Http\Controllers\Api\OrganizationController;
+use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductImageController;
 use App\Http\Controllers\Api\PurchaseOrderController;
@@ -80,6 +81,8 @@ Route::middleware(['auth:sanctum', 'account:staff'])->group(function (): void {
         Route::apiResource('categories', CategoryController::class)->except('show');
         Route::apiResource('units', UnitController::class)->except('show');
         Route::get('products/lookup', [ProductController::class, 'lookup'])->name('products.lookup');
+        Route::get('products/scan', [ProductController::class, 'scan'])->name('products.scan');
+        Route::get('products/next-barcode', [ProductController::class, 'nextBarcode'])->name('products.next-barcode');
         Route::apiResource('products', ProductController::class);
         Route::post('products/{product}/images', [ProductImageController::class, 'store'])->name('products.images.store');
         Route::put('products/{product}/images/order', [ProductImageController::class, 'reorder'])->name('products.images.reorder');
@@ -114,6 +117,9 @@ Route::middleware(['auth:sanctum', 'account:staff'])->group(function (): void {
         Route::post('sales-orders/{sales_order}/fulfil', [SalesOrderController::class, 'fulfil'])->name('sales-orders.fulfil');
         Route::post('sales-orders/{sales_order}/cancel', [SalesOrderController::class, 'cancel'])->name('sales-orders.cancel');
 
+        Route::post('pos/sales', [PosController::class, 'store'])->name('pos.sales.store');
+
+        Route::get('service-jobs/scan', [ServiceJobController::class, 'scan'])->name('service-jobs.scan');
         Route::apiResource('service-jobs', ServiceJobController::class);
         Route::post('service-jobs/{service_job}/start', [ServiceJobController::class, 'start'])->name('service-jobs.start');
         Route::post('service-jobs/{service_job}/complete', [ServiceJobController::class, 'complete'])->name('service-jobs.complete');

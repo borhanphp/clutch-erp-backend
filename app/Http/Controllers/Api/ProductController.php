@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\BranchStock;
 use App\Models\Product;
 use App\Models\StockMovement;
+use App\Support\Barcode;
 use App\Support\ProductStockQuery;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -43,10 +45,54 @@ class ProductController extends Controller
 
         ProductStockQuery::applyFilters($query, $request);
 
-        return response()->json($query->orderBy('products.name')->limit(25)->get([
-            'products.id', 'products.sku', 'products.name', 'products.cost_price', 'products.sell_price',
+        // Specific products, e.g. the ones a label sheet is being printed for.
+        $ids = array_filter(array_map('intval', explode(',', (string) $request->string('ids'))));
+        $query->when($ids !== [], fn (Builder $query) => $query->whereIn('products.id', $ids));
+
+        return response()->json($query->orderBy('products.name')->limit($ids === [] ? 25 : 200)->get([
+            'products.id', 'products.sku', 'products.barcode', 'products.name', 'products.cost_price', 'products.sell_price',
             'products.tax_rate', 'products.unit_id', 'products.allow_negative_stock',
         ]));
+    }
+
+    /**
+     * The one product a scanned code belongs to: its barcode, or failing that its SKU
+     * (labels for products without a barcode carry the SKU).
+     */
+    public function scan(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:64'],
+            'branch_id' => ['nullable', 'integer'],
+        ]);
+        $code = trim($data['code']);
+
+        $branchIds = isset($data['branch_id'])
+            ? [$this->context()->writableBranchId((int) $data['branch_id'])]
+            : $this->context()->branchIds;
+
+        $products = ProductStockQuery::make($this->companyId(), $branchIds)->with('unit:id,short_name');
+
+        $product = (clone $products)->where('products.barcode', $code)->first()
+            ?? (clone $products)->whereRaw('LOWER(products.sku) = ?', [mb_strtolower($code)])->first();
+
+        abort_if($product === null, 404, "No product has the barcode or SKU {$code}.");
+        abort_unless($product->is_active, 422, "{$product->name} is inactive and cannot be sold.");
+
+        return response()->json([
+            ...$product->only([
+                'id', 'sku', 'barcode', 'name', 'cost_price', 'sell_price', 'tax_rate', 'unit_id', 'allow_negative_stock', 'on_hand',
+            ]),
+            'unit' => $product->unit?->only(['id', 'short_name']),
+        ]);
+    }
+
+    /**
+     * An unused in-store barcode for a product that came without one.
+     */
+    public function nextBarcode(): JsonResponse
+    {
+        return response()->json(['barcode' => Barcode::nextInStore($this->companyId())]);
     }
 
     public function store(Request $request): JsonResponse
@@ -139,7 +185,7 @@ class ProductController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('products')->where('company_id', $companyId)->ignore($product?->id)],
             'sku' => ['required', 'string', 'max:64', Rule::unique('products')->where('company_id', $companyId)->ignore($product?->id)],
-            'barcode' => ['nullable', 'string', 'max:64'],
+            'barcode' => ['nullable', 'string', 'max:64', Rule::unique('products')->where('company_id', $companyId)->ignore($product?->id)],
             'description' => ['nullable', 'string', 'max:5000'],
             'online_description' => ['nullable', 'string', 'max:20000'],
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')->where('company_id', $companyId)],
@@ -159,6 +205,7 @@ class ProductController extends Controller
             'is_featured' => ['boolean'],
         ], [
             'slug.regex' => 'Use lowercase letters, numbers and single dashes only.',
+            'barcode.unique' => 'Another product already has this barcode.',
         ]);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Payment;
 use App\Models\ServiceJob;
 use App\Services\ServiceJobService;
 use Illuminate\Database\Eloquent\Builder;
@@ -54,6 +55,30 @@ class ServiceJobController extends Controller
         ];
 
         return response()->json([...$jobs->toArray(), 'counts' => $counts, 'summary' => $summary]);
+    }
+
+    /**
+     * Find the job a scanned code belongs to: the job number printed on the customer's slip and
+     * the device tag, or failing that an IMEI — preferring a job that is still open.
+     */
+    public function scan(Request $request): JsonResponse
+    {
+        $code = trim((string) $request->validate(['code' => ['required', 'string', 'max:64']])['code']);
+
+        $jobs = ServiceJob::query()
+            ->forCompany($this->companyId())
+            ->whereIn('branch_id', $this->context()->accessibleBranchIds);
+
+        $job = (clone $jobs)->whereRaw('UPPER(number) = ?', [mb_strtoupper($code)])->first()
+            ?? (clone $jobs)
+                ->where(fn (Builder $query) => $query->where('imei_1', $code)->orWhere('imei_2', $code))
+                ->orderByRaw("CASE WHEN status IN ('received', 'in_progress', 'ready') THEN 0 ELSE 1 END")
+                ->latest('id')
+                ->first();
+
+        abort_if($job === null, 404, "No service job matches {$code}.");
+
+        return response()->json($this->present($job));
     }
 
     public function store(Request $request): JsonResponse
@@ -109,11 +134,15 @@ class ServiceJobController extends Controller
         $data = $request->validate([
             'payment' => ['required', 'numeric', 'min:0'],
             'discount' => ['nullable', 'numeric', 'min:0'],
+            'method' => ['nullable', 'string', Rule::in(Payment::METHODS)],
+            'reference' => ['nullable', 'string', 'max:120'],
         ]);
 
         $discount = isset($data['discount']) ? (float) $data['discount'] : null;
 
-        return response()->json($this->present($this->service->deliver($serviceJob, (float) $data['payment'], $discount)));
+        return response()->json($this->present(
+            $this->service->deliver($serviceJob, (float) $data['payment'], $discount, $data['method'] ?? 'cash', $data['reference'] ?? null),
+        ));
     }
 
     public function cancel(ServiceJob $serviceJob): JsonResponse
@@ -139,6 +168,7 @@ class ServiceJobController extends Controller
             'branch:id,name,code,phone,email,address,city',
             'company:id,name,legal_name,phone,email,address,logo_path',
             'creator:id,name',
+            'payments:id,payable_type,payable_id,method,amount,reference,paid_at',
         ]);
     }
 

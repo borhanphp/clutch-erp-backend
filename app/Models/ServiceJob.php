@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 #[Fillable([
     'company_id', 'branch_id', 'customer_id', 'number', 'status', 'received_date',
@@ -99,5 +100,10 @@ class ServiceJob extends Model
     public function items(): HasMany
     {
         return $this->hasMany(ServiceJobItem::class);
+    }
+
+    public function payments(): MorphMany
+    {
+        return $this->morphMany(Payment::class, 'payable')->orderBy('id');
     }
 }

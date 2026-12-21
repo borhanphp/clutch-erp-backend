@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ServiceJobService
 {
-    public function __construct(private InventoryService $inventory) {}
+    public function __construct(private InventoryService $inventory, private PaymentService $payments) {}
 
     /**
      * Book a device in, or update a job that is still on the bench.
@@ -137,13 +137,13 @@ class ServiceJobService
     }
 
     /**
-     * Hand the device back to the customer and record the final payment.
+     * Hand the device back to the customer and record the final payment and how it was paid.
      */
-    public function deliver(ServiceJob $job, float $payment, ?float $discount = null): ServiceJob
+    public function deliver(ServiceJob $job, float $payment, ?float $discount = null, string $method = 'cash', ?string $reference = null): ServiceJob
     {
         $this->assertStatus($job, ['ready'], 'Only jobs that are ready can be delivered.');
 
-        return DB::transaction(function () use ($job, $payment, $discount): ServiceJob {
+        return DB::transaction(function () use ($job, $payment, $discount, $method, $reference): ServiceJob {
             if ($discount !== null) {
                 $subtotal = round($job->parts_total + $job->service_charge, 2);
                 $discount = min($discount, $subtotal);
@@ -163,6 +163,8 @@ class ServiceJobService
                 'paid_on_delivery' => round($payment, 2),
                 'delivered_at' => now(),
             ])->save();
+
+            $this->payments->record($job, [['method' => $method, 'amount' => $payment, 'reference' => $reference]]);
 
             return $job->refresh();
         });
