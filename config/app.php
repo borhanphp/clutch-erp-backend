@@ -140,4 +140,14 @@ return [
         'password' => env('INITIAL_ADMIN_PASSWORD'),
     ],
 
+    /*
+    | The first platform admin, created by PlatformAdminSeeder: signs in to the admin
+    | panel and registers organizations. Leave the password out to have one generated.
+    */
+    'platform_admin' => [
+        'name' => env('PLATFORM_ADMIN_NAME', 'Platform Admin'),
+        'email' => env('PLATFORM_ADMIN_EMAIL'),
+        'password' => env('PLATFORM_ADMIN_PASSWORD'),
+    ],
+
 ];
