@@ -87,6 +87,7 @@ Route::middleware(['auth:sanctum', 'account:staff'])->group(function (): void {
         Route::get('products/lookup', [ProductController::class, 'lookup'])->name('products.lookup');
         Route::get('products/scan', [ProductController::class, 'scan'])->name('products.scan');
         Route::get('products/next-barcode', [ProductController::class, 'nextBarcode'])->name('products.next-barcode');
+        Route::post('products/import', [ProductController::class, 'import'])->name('products.import');
         Route::apiResource('products', ProductController::class);
         Route::post('products/{product}/images', [ProductImageController::class, 'store'])->name('products.images.store');
         Route::put('products/{product}/images/order', [ProductImageController::class, 'reorder'])->name('products.images.reorder');

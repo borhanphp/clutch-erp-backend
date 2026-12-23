@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BranchStock;
 use App\Models\Product;
 use App\Models\StockMovement;
+use App\Services\ProductImportService;
 use App\Support\Barcode;
 use App\Support\ProductStockQuery;
 use Illuminate\Database\Eloquent\Builder;
@@ -102,6 +103,37 @@ class ProductController extends Controller
         $product = Product::query()->create([...$this->validated($request), 'company_id' => $this->companyId()]);
 
         return response()->json($product->load(['category:id,name,color', 'unit:id,name,short_name']), 201);
+    }
+
+    /**
+     * Add or update products from the rows of a CSV file. With dry_run it only reports
+     * what would happen, for the preview; the import itself refuses a file with errors.
+     */
+    public function import(Request $request, ProductImportService $importer): JsonResponse
+    {
+        $this->requireInventoryManager();
+
+        $data = $request->validate([
+            'rows' => ['required', 'array', 'min:1', 'max:'.ProductImportService::MAX_ROWS],
+            'rows.*' => ['array'],
+            'update_existing' => ['boolean'],
+            'branch_id' => ['nullable', 'integer'],
+            'dry_run' => ['boolean'],
+        ], [
+            'rows.required' => 'The file has no product rows.',
+            'rows.max' => 'Import at most :max products at a time: split the file into smaller ones.',
+        ]);
+
+        $branchId = isset($data['branch_id']) ? $this->context()->writableBranchId((int) $data['branch_id']) : null;
+        $dryRun = $data['dry_run'] ?? false;
+
+        $report = $importer->run($this->companyId(), array_values($data['rows']), $data['update_existing'] ?? false, $branchId, $dryRun);
+
+        if (! $dryRun && ! $report['imported']) {
+            return response()->json(['message' => $report['messages'][0] ?? 'Fix the rows with errors, then import again.', ...$report], 422);
+        }
+
+        return response()->json($report);
     }
 
     public function show(Product $product): JsonResponse

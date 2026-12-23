@@ -20,8 +20,9 @@ return [
     | Media Disk
     |--------------------------------------------------------------------------
     |
-    | Where product photos for the online shop are stored. It must be a disk
-    | with public URLs, such as "public" or a cloud bucket.
+    | Where uploaded images are stored: product photos, logos and profile
+    | pictures. It must be a disk with public URLs: "public" (this server)
+    | or "r2" (Cloudflare R2).
     |
     */
 
@@ -69,6 +70,24 @@ return [
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             'throw' => false,
+            'report' => false,
+        ],
+
+        /*
+        | Cloudflare R2, through its S3-compatible API. R2 has no per-file permissions:
+        | files are public because the bucket is, served from R2_PUBLIC_URL (the
+        | bucket's custom domain or r2.dev address).
+        */
+        'r2' => [
+            'driver' => 's3',
+            'key' => env('R2_ACCESS_KEY_ID'),
+            'secret' => env('R2_SECRET_ACCESS_KEY'),
+            'region' => 'auto',
+            'bucket' => env('R2_BUCKET'),
+            'url' => env('R2_PUBLIC_URL'),
+            'endpoint' => env('R2_ENDPOINT'),
+            'use_path_style_endpoint' => true,
+            'throw' => true,
             'report' => false,
         ],
 
