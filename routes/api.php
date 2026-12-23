@@ -7,6 +7,9 @@ use App\Http\Controllers\Api\CompanyController;
 use App\Http\Controllers\Api\ContextController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\DueController;
+use App\Http\Controllers\Api\ExpenseController;
+use App\Http\Controllers\Api\MoneyAccountController;
 use App\Http\Controllers\Api\OnlineStoreController;
 use App\Http\Controllers\Api\OrganizationController;
 use App\Http\Controllers\Api\PosController;
@@ -144,6 +147,27 @@ Route::middleware(['auth:sanctum', 'account:staff'])->group(function (): void {
             Route::get('movements', [ReportController::class, 'movements'])->name('movements');
             Route::get('sales', [ReportController::class, 'sales'])->name('sales');
             Route::get('service-jobs', [ReportController::class, 'serviceJobs'])->name('service-jobs');
+            Route::get('profit-loss', [ReportController::class, 'profitLoss'])->name('profit-loss');
+        });
+
+        Route::prefix('accounts')->name('accounts.')->group(function (): void {
+            Route::get('money-accounts', [MoneyAccountController::class, 'index'])->name('money-accounts.index');
+            Route::post('money-accounts', [MoneyAccountController::class, 'store'])->name('money-accounts.store');
+            Route::put('money-accounts/{moneyAccount}', [MoneyAccountController::class, 'update'])->name('money-accounts.update');
+            Route::get('money-accounts/{moneyAccount}/entries', [MoneyAccountController::class, 'entries'])->name('money-accounts.entries');
+            Route::post('money-accounts/{moneyAccount}/entries', [MoneyAccountController::class, 'adjust'])->name('money-accounts.adjust');
+            Route::post('transfers', [MoneyAccountController::class, 'transfer'])->name('transfers.store');
+
+            Route::get('expense-categories', [ExpenseController::class, 'categories'])->name('expense-categories.index');
+            Route::post('expense-categories', [ExpenseController::class, 'storeCategory'])->name('expense-categories.store');
+            Route::delete('expense-categories/{expenseCategory}', [ExpenseController::class, 'destroyCategory'])->name('expense-categories.destroy');
+            Route::apiResource('expenses', ExpenseController::class)->except('show');
+
+            Route::get('receivables', [DueController::class, 'receivables'])->name('receivables.index');
+            Route::post('receivables/{type}/{id}/collect', [DueController::class, 'collect'])->whereIn('type', ['sales_order', 'service_job'])->whereNumber('id')->name('receivables.collect');
+            Route::get('payables', [DueController::class, 'payables'])->name('payables.index');
+            Route::post('payables/{purchaseOrder}/pay', [DueController::class, 'pay'])->name('payables.pay');
+            Route::delete('supplier-payments/{supplierPayment}', [DueController::class, 'destroySupplierPayment'])->name('supplier-payments.destroy');
         });
     });
 });

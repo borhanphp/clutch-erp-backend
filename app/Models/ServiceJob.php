@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
     'customer_name', 'customer_phone', 'device_brand', 'device_model', 'imei_1', 'imei_2',
     'accessories', 'accessories_note', 'problem', 'condition_notes', 'estimated_delivery_date',
     'estimated_cost', 'advance_paid', 'work_done', 'service_charge', 'parts_total', 'discount',
-    'total', 'cost_total', 'paid_on_delivery', 'warranty_days', 'notes', 'created_by',
+    'total', 'cost_total', 'paid_on_delivery', 'paid_later', 'warranty_days', 'notes', 'created_by',
     'started_at', 'completed_at', 'delivered_at', 'cancelled_at',
 ])]
 class ServiceJob extends Model
@@ -48,6 +48,7 @@ class ServiceJob extends Model
             'total' => 'float',
             'cost_total' => 'float',
             'paid_on_delivery' => 'float',
+            'paid_later' => 'float',
             'warranty_days' => 'integer',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
@@ -57,7 +58,7 @@ class ServiceJob extends Model
     }
 
     /**
-     * What the customer still owes: the bill less the advance and anything paid on delivery.
+     * What the customer still owes: the bill less the advance, anything paid on delivery and dues collected since.
      * While the job is on the bench and not yet billed, the estimate stands in for the bill.
      */
     protected function balanceDue(): Attribute
@@ -73,7 +74,7 @@ class ServiceJob extends Model
                 return max(0.0, round($expected - (float) $this->advance_paid, 2));
             }
 
-            return round((float) $this->total - (float) $this->advance_paid - (float) $this->paid_on_delivery, 2);
+            return round((float) $this->total - (float) $this->advance_paid - (float) $this->paid_on_delivery - (float) $this->paid_later, 2);
         });
     }
 

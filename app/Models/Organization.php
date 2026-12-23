@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
-#[Fillable(['name', 'legal_name', 'email', 'phone', 'website', 'address', 'currency', 'timezone', 'date_format'])]
+#[Fillable(['name', 'tagline', 'legal_name', 'email', 'phone', 'website', 'address', 'currency', 'timezone', 'date_format'])]
 #[Hidden(['logo_path'])]
 #[Appends(['logo_url'])]
 class Organization extends Model

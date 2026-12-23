@@ -213,12 +213,12 @@ class ReportController extends Controller
             ->orderByDesc('delivered_at')
             ->get([
                 'id', 'number', 'customer_name', 'customer_phone', 'device_brand', 'device_model', 'received_date',
-                'delivered_at', 'service_charge', 'parts_total', 'discount', 'total', 'cost_total', 'advance_paid', 'paid_on_delivery',
+                'delivered_at', 'service_charge', 'parts_total', 'discount', 'total', 'cost_total', 'advance_paid', 'paid_on_delivery', 'paid_later',
             ])
             ->map(function (object $job): array {
                 $row = $this->numeric([$job])[0];
                 $row['profit'] = round($row['total'] - $row['cost_total'], 2);
-                $row['balance_due'] = round($row['total'] - $row['advance_paid'] - $row['paid_on_delivery'], 2);
+                $row['balance_due'] = round($row['total'] - $row['advance_paid'] - $row['paid_on_delivery'] - $row['paid_later'], 2);
                 $row['turnaround_days'] = CarbonImmutable::parse($job->received_date)->diffInDays(CarbonImmutable::parse($job->delivered_at)->startOfDay());
 
                 return $row;
@@ -257,10 +257,10 @@ class ReportController extends Controller
 
         $unpaid = $jobs()
             ->where('status', 'delivered')
-            ->whereRaw('total - advance_paid - paid_on_delivery > 0')
+            ->whereRaw('total - advance_paid - paid_on_delivery - paid_later > 0')
             ->orderBy('delivered_at')
             ->select(['id', 'number', 'customer_name', 'customer_phone', 'device_brand', 'device_model', 'delivered_at', 'total'])
-            ->selectRaw('total - advance_paid - paid_on_delivery as balance_due')
+            ->selectRaw('total - advance_paid - paid_on_delivery - paid_later as balance_due')
             ->get();
 
         $revenue = (float) $delivered->sum('total');
@@ -301,6 +301,75 @@ class ReportController extends Controller
             'parts_used' => $this->numeric($partsUsed),
             'delivered_jobs' => $delivered->values(),
             'unpaid_jobs' => $this->numeric($unpaid),
+        ]);
+    }
+
+    /**
+     * Profit and loss for a date range: what sales and repairs brought in (before tax), what the
+     * goods and parts cost, and the running expenses, giving the net profit.
+     */
+    public function profitLoss(Request $request): JsonResponse
+    {
+        $this->requireInventoryManager();
+        [$from, $to] = $this->range($request);
+        $branchIds = $this->context()->branchIds;
+
+        $sales = DB::table('sales_orders')
+            ->where('company_id', $this->companyId())
+            ->whereIn('branch_id', $branchIds)
+            ->where('status', 'fulfilled')
+            ->whereBetween('fulfilled_at', [$from, $to])
+            ->selectRaw('COUNT(*) as count, COALESCE(SUM(total), 0) as total, COALESCE(SUM(tax_total), 0) as tax, COALESCE(SUM(cost_total), 0) as cost')
+            ->first();
+
+        $repairs = DB::table('service_jobs')
+            ->where('company_id', $this->companyId())
+            ->whereIn('branch_id', $branchIds)
+            ->where('status', 'delivered')
+            ->whereBetween('delivered_at', [$from, $to])
+            ->selectRaw('COUNT(*) as count, COALESCE(SUM(total), 0) as total, COALESCE(SUM(cost_total), 0) as cost')
+            ->first();
+
+        $expenses = DB::table('expenses')
+            ->join('expense_categories', 'expense_categories.id', '=', 'expenses.expense_category_id')
+            ->where('expenses.company_id', $this->companyId())
+            ->whereIn('expenses.branch_id', $branchIds)
+            ->whereBetween('expenses.spent_on', [$from->toDateString(), $to->toDateString()])
+            ->groupBy('expense_categories.id', 'expense_categories.name')
+            ->selectRaw('expense_categories.name, SUM(expenses.amount) as amount')
+            ->orderByDesc('amount')
+            ->get()
+            ->map(fn (object $row): array => ['name' => $row->name, 'amount' => round((float) $row->amount, 2)]);
+
+        $salesRevenue = round((float) $sales->total - (float) $sales->tax, 2);
+        $repairRevenue = round((float) $repairs->total, 2);
+        $revenue = round($salesRevenue + $repairRevenue, 2);
+        $costOfGoods = round((float) $sales->cost + (float) $repairs->cost, 2);
+        $grossProfit = round($revenue - $costOfGoods, 2);
+        $expenseTotal = round($expenses->sum('amount'), 2);
+        $netProfit = round($grossProfit - $expenseTotal, 2);
+
+        return response()->json([
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'income' => [
+                'sales' => $salesRevenue,
+                'sales_count' => (int) $sales->count,
+                'repairs' => $repairRevenue,
+                'repairs_count' => (int) $repairs->count,
+                'total' => $revenue,
+                'tax_collected' => round((float) $sales->tax, 2),
+            ],
+            'cost_of_goods' => [
+                'sales' => round((float) $sales->cost, 2),
+                'repairs' => round((float) $repairs->cost, 2),
+                'total' => $costOfGoods,
+            ],
+            'gross_profit' => $grossProfit,
+            'gross_margin' => $revenue > 0 ? round($grossProfit / $revenue * 100, 1) : null,
+            'expenses' => ['by_category' => $expenses, 'total' => $expenseTotal],
+            'net_profit' => $netProfit,
+            'net_margin' => $revenue > 0 ? round($netProfit / $revenue * 100, 1) : null,
         ]);
     }
 

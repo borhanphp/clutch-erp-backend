@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ServiceJobService
 {
-    public function __construct(private InventoryService $inventory, private PaymentService $payments) {}
+    public function __construct(private InventoryService $inventory, private PaymentService $payments, private AccountBook $book) {}
 
     /**
      * Book a device in, or update a job that is still on the bench.
@@ -36,6 +36,8 @@ class ServiceJobService
                 'status' => 'received',
                 'created_by' => auth()->id(),
             ]);
+
+            $previousAdvance = (float) $job->advance_paid;
 
             $lines = [];
             $partsTotal = 0.0;
@@ -84,6 +86,8 @@ class ServiceJobService
 
             $job->items()->delete();
             $job->items()->createMany($lines);
+
+            $this->postAdvance($job, round($job->advance_paid - $previousAdvance, 2));
 
             return $job->refresh();
         });
@@ -168,6 +172,27 @@ class ServiceJobService
 
             return $job->refresh();
         });
+    }
+
+    /**
+     * The advance is taken in cash at the counter, so a new or raised advance goes into the
+     * branch's cash drawer, and a lowered one comes back out of it.
+     */
+    private function postAdvance(ServiceJob $job, float $change): void
+    {
+        if ($change == 0.0) {
+            return;
+        }
+
+        $this->book->post(
+            $this->book->defaultAccount($job->company_id, $job->branch_id, 'cash'),
+            'customer_payment',
+            $change,
+            now()->toDateString(),
+            ($change > 0 ? 'Advance for repair ' : 'Advance returned for repair ')."{$job->number} ({$job->customer_name})",
+            $job,
+            $job->branch_id,
+        );
     }
 
     public function cancel(ServiceJob $job): ServiceJob

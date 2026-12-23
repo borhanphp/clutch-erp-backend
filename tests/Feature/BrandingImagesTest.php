@@ -106,6 +106,20 @@ class BrandingImagesTest extends TestCase
         Storage::disk('public')->assertMissing($path);
     }
 
+    public function test_a_super_admin_sets_the_tagline_shown_under_the_organization_name(): void
+    {
+        $this->actingAsRole(Role::SuperAdmin);
+        $settings = ['name' => 'Global System', 'currency' => 'BDT', 'timezone' => 'Asia/Dhaka', 'date_format' => 'd M Y'];
+
+        $this->putJson('/api/organization', [...$settings, 'tagline' => 'Mobile repair & accessories'])->assertOk();
+        $this->getJson('/api/context')->assertJsonPath('organization.tagline', 'Mobile repair & accessories');
+
+        $this->putJson('/api/organization', [...$settings, 'tagline' => str_repeat('x', 61)])->assertJsonValidationErrors('tagline');
+
+        $this->putJson('/api/organization', [...$settings, 'tagline' => ''])->assertOk();
+        $this->assertNull($this->company->organization->fresh()->tagline);
+    }
+
     public function test_a_company_admin_can_set_the_picture_of_a_user_in_their_company(): void
     {
         $staff = User::factory()->role(Role::Staff)->create();

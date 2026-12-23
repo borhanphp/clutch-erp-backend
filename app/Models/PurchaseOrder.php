@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'company_id', 'branch_id', 'supplier_id', 'number', 'status', 'source', 'order_date', 'expected_date',
-    'supplier_reference', 'subtotal', 'tax_total', 'shipping', 'total', 'notes', 'created_by',
+    'supplier_reference', 'subtotal', 'tax_total', 'shipping', 'total', 'paid_total', 'notes', 'created_by',
     'ordered_at', 'received_at',
 ])]
 class PurchaseOrder extends Model
@@ -37,6 +37,7 @@ class PurchaseOrder extends Model
             'tax_total' => 'float',
             'shipping' => 'float',
             'total' => 'float',
+            'paid_total' => 'float',
             'ordered_at' => 'datetime',
             'received_at' => 'datetime',
         ];
@@ -55,6 +56,11 @@ class PurchaseOrder extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function supplierPayments(): HasMany
+    {
+        return $this->hasMany(SupplierPayment::class)->orderBy('paid_on')->orderBy('id');
     }
 
     public function items(): HasMany
