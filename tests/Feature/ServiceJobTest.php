@@ -135,6 +135,31 @@ class ServiceJobTest extends TestCase
             ->assertJsonValidationErrors('payment');
     }
 
+    public function test_a_job_finished_with_nothing_billed_is_charged_its_estimate(): void
+    {
+        $job = $this->tenantJson('POST', '/api/service-jobs', $this->intake(['estimated_cost' => 5000, 'advance_paid' => 1000]))->json();
+
+        $this->tenantJson('POST', "/api/service-jobs/{$job['id']}/complete")
+            ->assertOk()
+            ->assertJsonPath('service_charge', 5000)
+            ->assertJsonPath('total', 5000)
+            ->assertJsonPath('balance_due', 4000);
+
+        $this->tenantJson('POST', "/api/service-jobs/{$job['id']}/deliver", ['payment' => 4000])
+            ->assertOk()
+            ->assertJsonPath('balance_due', 0);
+    }
+
+    public function test_a_billed_job_keeps_its_bill_when_finished(): void
+    {
+        $job = $this->tenantJson('POST', '/api/service-jobs', $this->intake(['estimated_cost' => 5000, 'service_charge' => 4200]))->json();
+
+        $this->tenantJson('POST', "/api/service-jobs/{$job['id']}/complete")
+            ->assertOk()
+            ->assertJsonPath('total', 4200)
+            ->assertJsonPath('balance_due', 3200);
+    }
+
     public function test_only_open_jobs_can_be_cancelled(): void
     {
         $job = $this->tenantJson('POST', '/api/service-jobs', $this->intake())->json();

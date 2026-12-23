@@ -78,6 +78,19 @@ class ServiceJob extends Model
         });
     }
 
+    /**
+     * A job finished with nothing on its bill (no parts, no service charge) is charged what the
+     * customer was quoted: the estimated cost becomes the service charge.
+     */
+    public function chargeEstimateIfUnbilled(): void
+    {
+        $estimate = (float) ($this->estimated_cost ?? 0);
+
+        if ($estimate > 0 && round((float) $this->parts_total + (float) $this->service_charge, 2) <= 0) {
+            $this->fill(['service_charge' => $estimate, 'discount' => 0, 'total' => $estimate]);
+        }
+    }
+
     public function isEditable(): bool
     {
         return in_array($this->status, self::EDITABLE_STATUSES, true);

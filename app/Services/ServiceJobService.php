@@ -103,7 +103,8 @@ class ServiceJobService
     }
 
     /**
-     * Finish the repair: deduct the parts used from branch stock and capture their cost.
+     * Finish the repair: deduct the parts used from branch stock and capture their cost. A job
+     * with nothing billed is charged its estimated cost.
      */
     public function complete(ServiceJob $job): ServiceJob
     {
@@ -129,6 +130,7 @@ class ServiceJobService
                 $costTotal += $movement->unit_cost * $item->quantity;
             }
 
+            $job->chargeEstimateIfUnbilled();
             $job->update([
                 'status' => 'ready',
                 'started_at' => $job->started_at ?? now(),
